@@ -1,0 +1,17 @@
+2026-12-09 09:00:48.598: [INFO] CurrentProfilePath: C:\Users\admin\Desktop\yantai-map\_shot\_eb524986661\Default
+2026-12-09 09:00:48.598: [INFO] Profiles total count: 1
+2026-12-09 09:00:48.598: [INFO] Profile: name=用户配置 1 path=C:\Users\admin\Desktop\yantai-map\_shot\_eb524986661\Default lastActive=2026-12-09T09:00:48.552Z
+2026-12-09 09:00:48.598: [INFO] LastUsedProfileDir: C:\Users\admin\Desktop\yantai-map\_shot\_eb524986661\Default
+2026-12-09 09:00:48.598: [INFO] MostRecentlyActiveProfile: name=用户配置 1 path=C:\Users\admin\Desktop\yantai-map\_shot\_eb524986661\Default lastActive=2026-12-09T09:00:48.552Z
+2026-12-09 09:00:48.598: [INFO] OnDoneLoading sync enabled: 0
+2026-12-09 09:00:48.598: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-12-09 09:00:48.598: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-12-09 09:00:48.598: [INFO] BookmarksSnapshot Startup total=2 bar=2 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-12-09 09:00:48.602: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 0
+2026-12-09 09:00:49.365: [INFO] VisibilityChanged: 0
+2026-12-09 09:00:55.785: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 0
+2026-12-09 09:00:55.792: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 3
+2026-12-09 09:00:55.794: [INFO] Primary account changed.
+2026-12-09 09:00:55.794: [INFO] OnPrimaryAccountChanged PrimaryAccountChangeEvent::Type::kSet
+2026-12-09 09:00:55.802: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 3
+2026-12-09 09:01:00.137: [INFO] BookmarksSnapshot Shutdown total=2 bar=2 other=0 mobile=0 showBar=0 showBarNTP=1

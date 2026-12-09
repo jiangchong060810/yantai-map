@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>高德路线规划 demo · 烟台</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #07111c; color: #e9f4ff; overflow: hidden;
+  }
+  #map { position: absolute; inset: 0; }
+
+  .hud {
+    position: fixed; left: 18px; top: 18px; z-index: 10; width: 300px;
+    padding: 13px 15px; border-radius: 13px; font-size: 12.5px; line-height: 1.75;
+    background: rgba(8, 24, 38, .84); border: 1px solid rgba(127, 217, 255, .26);
+    -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px);
+    box-shadow: 0 14px 36px -18px rgba(0, 0, 0, .8);
+  }
+  .hud h1 { margin: 0 0 6px; font-size: 14px; letter-spacing: .06em; color: #7fd9ff; font-weight: 600; }
+  .hud p { margin: 0 0 4px; color: rgba(226, 243, 251, .82); }
+  .hud p b { color: #cfeeff; font-weight: 500; }
+  .hud .road { margin-top: 8px; font-size: 11.5px; color: rgba(198, 222, 236, .62); }
+
+  .btns { position: fixed; left: 18px; bottom: 18px; z-index: 10; display: flex; gap: 10px; }
+  .btns button {
+    font: inherit; font-size: 13px; padding: 10px 18px; border-radius: 11px; cursor: pointer;
+    color: #05202c; border: 0; font-weight: 600; letter-spacing: .04em;
+    background: linear-gradient(120deg, #8fe6ff, #42c4f0);
+    box-shadow: 0 8px 22px -8px rgba(66, 196, 240, .7);
+    transition: transform .15s, box-shadow .15s;
+  }
+  .btns button:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -8px rgba(66, 196, 240, .85); }
+  .btns button:active { transform: translateY(0); }
+
+  /* 起点 / 终点的小圆点 */
+  .pdot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--c); border: 2px solid rgba(255, 255, 255, .9);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, transparent), 0 0 14px var(--c);
+  }
+  .plab {
+    position: absolute; left: 20px; top: -3px; white-space: nowrap;
+    font-size: 11.5px; color: #eaf7ff; background: rgba(7, 20, 32, .82);
+    padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(127, 217, 255, .3);
+  }
+
+  #log {
+    position: fixed; right: 18px; bottom: 18px; z-index: 10; margin: 0;
+    width: 330px; max-height: 190px; overflow: auto; padding: 11px 13px;
+    font: 11.5px/1.7 ui-monospace, Consolas, monospace; white-space: pre-wrap;
+    border-radius: 11px; color: #cfeeff;
+    background: rgba(6, 18, 28, .82); border: 1px solid rgba(127, 217, 255, .18);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  #log:empty { display: none; }
+
+  @media (max-width: 700px) {
+    .hud { width: auto; right: 18px; font-size: 12px; }
+    #log { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="hud">
+  <h1>高德路线规划 · 烟台</h1>
+  <p>中心 <b>121.39, 37.55</b> · 缩放 <b>10</b></p>
+  <p>插件 <b>AMap.Walking / AMap.Driving</b></p>
+  <p id="hudRoute">还没有规划路线</p>
+  <p class="road" id="hudProtocol"></p>
+</div>
+
+<div class="btns">
+  <button id="btnWalk" type="button">步行测试</button>
+  <button id="btnDrive" type="button">驾车测试</button>
+</div>
+
+<pre id="log"></pre>
+
+<!-- 1. 安全密钥必须在 loader.js 之前写进 window._AMapSecurityConfig -->
+<script>
+  window._AMapSecurityConfig = {
+    securityJsCode: '35bc130dca6c973f4b6e94f27eca0f10'
+  };
+</script>
+
+<!-- 2. 官方加载器 -->
+<script src="https://webapi.amap.com/loader.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = '2eb67126de88da495f19dc7c98750fd7';
+
+  /* 写死的烟台坐标：[经度, 纬度] */
+  var PT = {
+    penglaige:   [120.7600, 37.8320],  // 蓬莱阁
+    yantaishan:  [121.3900, 37.5480],  // 烟台山
+    suochengli:  [121.3866, 37.5400],  // 所城里
+    chaoyangjie: [121.3880, 37.5455]   // 朝阳街
+  };
+
+  var AMapRef = null;
+  var map = null;
+  var routeOverlays = null;   // 一条路线上的所有覆盖物，重画前整组清掉
+
+  var logEl = document.getElementById('log');
+  var hudRoute = document.getElementById('hudRoute');
+  var hudProtocol = document.getElementById('hudProtocol');
+
+  function log(msg) {
+    var line = '[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + msg;
+    logEl.textContent = line + '\n' + logEl.textContent;
+  }
+
+  /* ---------------- 协议自检：file:// 直接提示 ---------------- */
+  hudProtocol.textContent = location.protocol === 'file:'
+    ? '⚠ file:// 打开：这个 Key 实测能跑通，但一旦在控制台配了域名白名单就会失败，正式用建议本地服务器'
+    : '运行环境：' + location.origin;
+
+  if (location.protocol === 'file:') {
+    log('提示：file:// 下 origin 是 null，高德按域名白名单校验时会报 USERKEY_PLAT_NOMATCH；没配白名单时通常能跑。');
+  }
+
+  /* ---------------- 3. 加载 SDK ---------------- */
+  AMapLoader.load({
+    key: KEY,
+    version: '2.0',
+    plugins: ['AMap.Walking', 'AMap.Driving', 'AMap.Scale', 'AMap.ToolBar']
+  }).then(function (AMap) {
+    AMapRef = AMap;
+    log('AMap JS API 2.0 加载完成');
+    initMap(AMap);
+  }).catch(function (err) {
+    log('SDK 加载失败：' + (err && (err.message || err)));
+    hudProtocol.textContent = 'SDK 没加载起来，看右下角日志';
+  });
+
+  function initMap(AMap) {
+    map = new AMap.Map('map', {
+      viewMode: '2D',
+      zoom: 10,
+      center: [121.39, 37.55],
+      resizeEnable: true
+    });
+
+    map.addControl(new AMap.Scale());
+    map.addControl(new AMap.ToolBar({ position: { right: '18px', bottom: '86px' } }));
+
+    /* 两个测试点先标出来，点击前也知道要去哪 */
+    var presets = new AMap.OverlayGroup([
+      makeDot(AMap, PT.penglaige, '蓬莱阁', '#ffd479'),
+      makeDot(AMap, PT.yantaishan, '烟台山', '#7fd9ff'),
+      makeDot(AMap, PT.suochengli, '所城里', '#8fd89a')
+    ]);
+    map.add(presets);
+
+    log('地图初始化完成：center 121.39,37.55 / zoom 10');
+    bindButtons();
+  }
+
+  function bindButtons() {
+    /* 步行：老城内两点，走得到（蓬莱阁到烟台山隔着七十公里，步行规划走不通） */
+    document.getElementById('btnWalk').addEventListener('click', function () {
+      planRoute(PT.yantaishan, PT.suochengli, 'walking');
+    });
+    /* 驾车：蓬莱阁 → 烟台山 */
+    document.getElementById('btnDrive').addEventListener('click', function () {
+      planRoute(PT.penglaige, PT.yantaishan, 'driving');
+    });
+  }
+
+  /* ---------------- 4. 规划 + 自己画线 ---------------- */
+  function planRoute(startCoord, endCoord, mode) {
+    if (!map || !AMapRef) { log('地图还没准备好，等一下再点'); return; }
+    var AMap = AMapRef;
+
+    clearRoute();
+
+    /* 关键点：不要给 service 传 map / panel，这样不会弹出官方导航面板 */
+    var opts = {
+      hideMarkers: true,
+      city: '烟台'
+    };
+
+    var service;
+    if (mode === 'walking') {
+      service = new AMap.Walking(opts);
+    } else if (mode === 'driving') {
+      opts.policy = AMap.DrivingPolicy.LEAST_TIME;   // 最快路线
+      opts.showTraffic = false;
+      service = new AMap.Driving(opts);
+    } else {
+      log('未知模式：' + mode);
+      return;
+    }
+
+    hudRoute.textContent = (mode === 'walking' ? '步行' : '驾车') + '规划中…';
+
+    service.search(startCoord, endCoord, function (status, result) {
+      if (status !== 'complete' || !result || !result.routes || !result.routes.length) {
+        var reason = (result && (result.info || result.message)) || status;
+        log((mode === 'walking' ? '步行' : '驾车') + ' 规划失败：' + reason);
+        hudRoute.textContent = '规划失败：' + reason;
+        return;
+      }
+
+      var route = result.routes[0];
+
+      /* 把所有 step 的 path 拼成一条完整折线 */
+      var path = [];
+      (route.steps || []).forEach(function (step) {
+        (step.path || []).forEach(function (p) {
+          path.push([p.lng, p.lat]);
+        });
+      });
+      if (!path.length) {
+        log('接口成功但没拿到路径点');
+        return;
+      }
+
+      /* 外层：粗、淡、圆角 —— 做发光的光晕 */
+      var glow = new AMap.Polyline({
+        path: path,
+        strokeColor: '#36c8ff',
+        strokeWeight: 16,
+        strokeOpacity: 0.16,
+        lineJoin: 'round',
+        lineCap: 'round',
+        zIndex: 50
+      });
+
+      /* 内层：亮蓝虚线 + 方向箭头 */
+      var line = new AMap.Polyline({
+        path: path,
+        strokeColor: '#4fd8ff',
+        strokeWeight: 5,
+        strokeOpacity: 0.95,
+        strokeStyle: 'dashed',
+        strokeDasharray: [12, 8],
+        lineJoin: 'round',
+        lineCap: 'round',
+        showDir: true,
+        zIndex: 51
+      });
+
+      var startMark = makeDot(AMap, startCoord, '起点', '#8fe6a0');
+      var endMark = makeDot(AMap, endCoord, '终点', '#ffab9e');
+
+      routeOverlays = [glow, line, startMark, endMark];
+      map.add(routeOverlays);
+
+      /* 自动缩放到能看全整条线：第二个参数 true = 立即生效（不改就还停在原来的 zoom 上） */
+      map.setFitView(routeOverlays, true, [120, 120, 120, 120], 16);
+
+      var km = route.distance >= 1000
+        ? (route.distance / 1000).toFixed(1) + ' km'
+        : Math.round(route.distance) + ' m';
+      var mins = Math.max(1, Math.round((route.time || 0) / 60));
+
+      hudRoute.textContent = (mode === 'walking' ? '步行' : '驾车') + ' · ' + km + ' · 约 ' + mins + ' 分钟';
+      log((mode === 'walking' ? '步行' : '驾车') + ' 规划成功：' + km + ' / 约 ' + mins + ' 分钟，路径点 ' + path.length + ' 个');
+    });
+  }
+
+  function clearRoute() {
+    if (routeOverlays && map) {
+      map.remove(routeOverlays);
+    }
+    routeOverlays = null;
+  }
+
+  /* 自定义小圆点 marker（不用默认图标，免得和发光线不搭） */
+  function makeDot(AMap, coord, label, color) {
+    return new AMap.Marker({
+      position: coord,
+      anchor: 'center',
+      zIndex: 60,
+      content: '<div style="position:relative">' +
+          '<div class="pdot" style="--c:' + color + '"></div>' +
+          '<span class="plab">' + label + '</span>' +
+        '</div>'
+    });
+  }
+
+  /* 方便在控制台里手动试 */
+  window.planRoute = planRoute;
+  window.YT_PT = PT;
+})();
+</script>
+</body>
+</html>
